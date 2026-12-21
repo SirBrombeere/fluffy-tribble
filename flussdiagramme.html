@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flussdiagramm-Editor (PAP)</title>
+<script>
+  // Theme vor dem Rendern setzen (Standard: dunkel), damit nichts aufblitzt
+  (function () {
+    var theme = 'dark';
+    try {
+      var saved = localStorage.getItem('pap-theme');
+      if (saved === 'light' || saved === 'dark') theme = saved;
+    } catch (_) {}
+    document.documentElement.setAttribute('data-theme', theme);
+  })();
+</script>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --surface-alt: #f8fafc;
+    --border: #cbd5e1;
+    --border-soft: #e2e8f0;
+    --border-strong: #94a3b8;
+    --text: #1e293b;
+    --text-strong: #0f172a;
+    --text-btn: #334155;
+    --text-muted: #475569;
+    --text-faint: #64748b;
+    --hover: #f8fafc;
+    --canvas-bg: #f8fafc;
+    --grid: #e2e8f0;
+    --accent: #2563eb;
+    --accent-dark: #1d4ed8;
+    --edge: #334155;
+    --label-bg: #ffffff;
+    --label-border: #cbd5e1;
+    --label-text: #0f172a;
+    --primary-bg: #0f172a;
+    --primary-hover: #1e293b;
+    --danger: #dc2626;
+    --danger-bg: #fef2f2;
+    --danger-border: #fca5a5;
+    --shadow: rgba(0,0,0,0.05);
+    --node-shadow: rgba(15, 23, 42, 0.12);
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-alt: #0f172a;
+    --border: #2b3648;
+    --border-soft: #1f2937;
+    --border-strong: #475569;
+    --text: #e2e8f0;
+    --text-strong: #f8fafc;
+    --text-btn: #cbd5e1;
+    --text-muted: #94a3b8;
+    --text-faint: #94a3b8;
+    --hover: #1e293b;
+    --canvas-bg: #0d1424;
+    --grid: #1a2336;
+    --accent: #3b82f6;
+    --accent-dark: #2563eb;
+    --edge: #94a3b8;
+    --label-bg: #1e293b;
+    --label-border: #475569;
+    --label-text: #f1f5f9;
+    --primary-bg: #2563eb;
+    --primary-hover: #1d4ed8;
+    --danger: #f87171;
+    --danger-bg: #3b1219;
+    --danger-border: #7f1d1d;
+    --shadow: rgba(0,0,0,0.4);
+    --node-shadow: rgba(0, 0, 0, 0.55);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+    user-select: none;
+  }
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    z-index: 20;
+    box-shadow: 0 1px 3px var(--shadow);
+  }
+  .brand {
+    font-weight: 700;
+    font-size: 16px;
+    color: var(--text-strong);
+    margin-right: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-right: 8px;
+    border-right: 1px solid var(--border-soft);
+  }
+  .group:last-child { border-right: none; padding-right: 0; }
+  button {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-btn);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.12s ease;
+  }
+  button:hover { background: var(--hover); border-color: var(--border-strong); }
+  button.active {
+    background: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent-dark);
+  }
+  button.danger:hover {
+    background: var(--danger-bg);
+    color: var(--danger);
+    border-color: var(--danger-border);
+  }
+  button.primary {
+    background: var(--primary-bg);
+    color: #ffffff;
+    border-color: var(--primary-bg);
+  }
+  button.primary:hover { background: var(--primary-hover); }
+
+  .workspace {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+  .canvas-viewport {
+    flex: 1;
+    overflow: auto;
+    position: relative;
+    background-color: var(--canvas-bg);
+  }
+  .canvas-wrapper {
+    width: 3200px;
+    height: 2400px;
+    transform-origin: 0 0;
+    position: relative;
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  svg#diagram {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #arrowhead polygon { fill: var(--edge); }
+  #arrowhead-selected polygon { fill: var(--accent); }
+  #temp-arrow { stroke: var(--accent); }
+
+  .node-group { cursor: move; }
+  .node-shape {
+    stroke-width: 2;
+    transition: filter 0.1s;
+  }
+  .node-group:hover .node-shape {
+    filter: drop-shadow(0 3px 6px var(--node-shadow));
+  }
+  .node-group.selected .node-shape {
+    stroke: var(--accent) !important;
+    stroke-width: 3;
+    filter: drop-shadow(0 0 0 3px rgba(37, 99, 235, 0.25));
+  }
+  .port {
+    fill: var(--accent);
+    stroke: var(--surface);
+    stroke-width: 2;
+    cursor: crosshair;
+    opacity: 0;
+    transition: opacity 0.12s, r 0.12s;
+  }
+  .node-group:hover .port,
+  .connect-mode .port,
+  .node-group.selected .port {
+    opacity: 1;
+  }
+  .port:hover { r: 7; fill: var(--accent-dark); }
+
+  .edge-group { cursor: pointer; }
+  .edge-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 16;
+  }
+  .edge-line {
+    fill: none;
+    stroke: var(--edge);
+    stroke-width: 2.2;
+    stroke-linejoin: round;
+  }
+  .edge-group:hover .edge-line { stroke: var(--accent); stroke-width: 2.8; }
+  .edge-group.selected .edge-line { stroke: var(--accent); stroke-width: 3.2; }
+  .edge-label-bg {
+    fill: var(--label-bg);
+    stroke: var(--label-border);
+    stroke-width: 1;
+    rx: 4;
+  }
+  .edge-label-text {
+    font-size: 12px;
+    font-weight: 600;
+    fill: var(--label-text);
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+
+  aside.inspector {
+    width: 280px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+    z-index: 15;
+  }
+  aside h2 {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-strong);
+    border-bottom: 1px solid var(--border-soft);
+    padding-bottom: 8px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .field label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  textarea, input[type="text"], select {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 9px;
+    font-size: 13px;
+    font-family: inherit;
+    color: var(--text-strong);
+  }
+  textarea:focus, input[type="text"]:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+  }
+  .color-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .color-swatch {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 2px solid var(--border);
+    cursor: pointer;
+  }
+  .color-swatch.active {
+    border-color: var(--text-strong);
+    transform: scale(1.1);
+  }
+  .help-box {
+    background: var(--surface-alt);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+  .help-box ul { padding-left: 16px; margin-top: 4px; }
+  .help-box li { margin-bottom: 4px; }
+
+  .statusbar {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 5px 16px;
+    font-size: 12px;
+    color: var(--text-faint);
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* Python-Export-Fenster */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 16px;
+  }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    width: min(860px, 100%);
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+    user-select: text;
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border-soft);
+    padding-bottom: 8px;
+  }
+  .modal-head h2 { font-size: 15px; color: var(--text-strong); }
+  .modal-foot { display: flex; gap: 8px; justify-content: flex-end; }
+  #py-warnings {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    background: var(--surface-alt);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 8px 10px;
+    overflow-y: auto;
+    max-height: 22vh;
+  }
+  #py-warnings ul { padding-left: 18px; }
+  #py-warnings .warn { color: var(--danger); }
+  #py-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    min-height: 260px;
+    flex: 1;
+    resize: none;
+    white-space: pre;
+    tab-size: 4;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="group">
+    <button onclick="goToMenu()" title="Zurück zum Menü (index.html)">☰ Menü</button>
+  </div>
+
+  <div class="brand">PAP-Editor</div>
+
+  <div class="group">
+    <button onclick="addNode('terminal')" title="Start- oder Endsymbol hinzufügen">⬭ Start / Ende</button>
+    <button onclick="addNode('process')" title="Anweisung / Operation hinzufügen">▭ Anweisung</button>
+    <button onclick="addNode('decision')" title="Verzweigung / Bedingung hinzufügen">◇ Verzweigung</button>
+    <button onclick="addNode('io')" title="Ein- / Ausgabe hinzufügen">▱ Ein-/Ausgabe</button>
+  </div>
+
+  <div class="group">
+    <button id="btn-connect" onclick="toggleConnectMode()" title="Pfeil zwischen zwei Symbolen ziehen">➔ Pfeil ziehen</button>
+    <button class="danger" onclick="deleteSelected()" title="Ausgewähltes Element löschen (Entf)">🗑 Löschen</button>
+    <button onclick="undo()" title="Rückgängig (Strg+Z)">↶ Rückgängig</button>
+    <button onclick="redo()" title="Wiederholen (Strg+Y)">↷ Wiederholen</button>
+  </div>
+
+  <div class="group">
+    <button onclick="changeZoom(-0.15)">−</button>
+    <span id="zoom-label" style="font-size:12px;min-width:42px;text-align:center;">100%</span>
+    <button onclick="changeZoom(0.15)">+</button>
+    <button onclick="resetZoom()">100%</button>
+  </div>
+
+  <div class="group">
+    <button onclick="loadTemplate()">📋 Insertion-Sort-Vorlage</button>
+    <button onclick="clearCanvas()">Neu</button>
+  </div>
+
+  <div class="group">
+    <button id="btn-theme" onclick="toggleTheme()" title="Zwischen Dark Mode und hellem Modus wechseln">☀ Hell</button>
+  </div>
+
+  <div class="group">
+    <button class="primary" onclick="showPython()" title="Flussdiagramm in Python-Code umwandeln">🐍 Python-Code</button>
+  </div>
+
+  <div class="group">
+    <button onclick="exportPNG()">⬇ Als PNG speichern</button>
+    <button onclick="exportSVG()">⬇ SVG</button>
+    <button onclick="saveJSON()">💾 Projekt speichern</button>
+    <button onclick="document.getElementById('file-input').click()">📂 Laden</button>
+    <input type="file" id="file-input" accept=".json" style="display:none" onchange="loadJSON(event)">
+  </div>
+</header>
+
+<div class="workspace">
+  <div class="canvas-viewport" id="viewport">
+    <div class="canvas-wrapper" id="canvas-wrapper">
+      <svg id="diagram" xmlns="http://www.w3.org/2000/svg" width="3200" height="2400">
+        <defs>
+          <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#334155" />
+          </marker>
+          <marker id="arrowhead-selected" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#2563eb" />
+          </marker>
+        </defs>
+        <g id="edges-layer"></g>
+        <g id="nodes-layer"></g>
+        <path id="temp-arrow" d="" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="5,5" marker-end="url(#arrowhead-selected)" style="display:none;" />
+      </svg>
+    </div>
+  </div>
+
+  <aside class="inspector">
+    <h2>Eigenschaften</h2>
+    <div id="inspector-empty" class="help-box">
+      <strong>Kurzanleitung:</strong>
+      <ul>
+        <li><strong>Symbole einfügen:</strong> Oben auf Start/Ende, Anweisung, Verzweigung oder Ein-/Ausgabe klicken.</li>
+        <li><strong>Verschieben:</strong> Symbol mit der Maus ziehen.</li>
+        <li><strong>Beschriften:</strong> Symbol oder Pfeil doppelklicken oder hier rechts bearbeiten.</li>
+        <li><strong>Pfeil ziehen:</strong> Oben <em>Pfeil ziehen</em> aktivieren oder direkt auf einen blauen Verbindungspunkt am Rand eines Symbols klicken und zum Ziel ziehen.</li>
+        <li><strong>Tastenkombinationen:</strong> <strong>Strg+C</strong> kopieren, <strong>Strg+V</strong> einfügen, <strong>Strg+Z</strong> rückgängig und <strong>Strg+Y</strong> wiederholen.</li>
+        <li><strong>Große Zeichenfläche:</strong> 3200 × 2400 px Arbeitsfläche mit Scrollbalken und Zoom.</li>
+        <li><strong>Darstellung:</strong> Mit dem Knopf <em>Hell / Dunkel</em> oben wechselst du den Modus.</li>
+      </ul>
+    </div>
+
+    <div id="inspector-node" style="display:none; flex-direction:column; gap:12px;">
+      <div class="field">
+        <label>Beschriftung (mehrzeilig möglich)</label>
+        <textarea id="node-text" rows="4" oninput="updateSelectedNode()"></textarea>
+      </div>
+      <div class="field">
+        <label>Symboltyp</label>
+        <select id="node-type" onchange="updateSelectedNode()">
+          <option value="terminal">Start / Ende (Oval)</option>
+          <option value="process">Anweisung (Rechteck)</option>
+          <option value="decision">Verzweigung (Raute)</option>
+          <option value="io">Ein- / Ausgabe (Parallelogramm)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Breite × Höhe (px)</label>
+        <div style="display:flex; gap:6px;">
+          <input type="text" id="node-w" onchange="updateSelectedNodeSize()">
+          <input type="text" id="node-h" onchange="updateSelectedNodeSize()">
+        </div>
+      </div>
+      <div class="field">
+        <label>Füllfarbe</label>
+        <div class="color-row" id="color-swatches"></div>
+      </div>
+      <button class="danger" onclick="deleteSelected()">Symbol löschen</button>
+    </div>
+
+    <div id="inspector-edge" style="display:none; flex-direction:column; gap:12px;">
+      <div class="field">
+        <label>Pfeil-Beschriftung (z. B. Ja / Nein)</label>
+        <input type="text" id="edge-label" placeholder="z. B. Ja oder Nein" oninput="updateSelectedEdge()">
+      </div>
+      <div class="field">
+        <label>Linienführung</label>
+        <select id="edge-style" onchange="updateSelectedEdge()">
+          <option value="orthogonal">Rechtwinklig (PAP-Standard)</option>
+          <option value="straight">Direkte Linie</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Seitlicher Versatz (für Rücksprünge)</label>
+        <input type="range" id="edge-offset" min="-350" max="350" step="10" value="0" oninput="updateSelectedEdge()">
+      </div>
+      <button class="danger" onclick="deleteSelected()">Pfeil löschen</button>
+    </div>
+  </aside>
+</div>
+
+<div class="statusbar">
+  <span id="status-text">Bereit. Doppelklick auf ein Element zum schnellen Beschriften.</span>
+  <span>Arbeitsfläche: 3200 × 2400 px</span>
+</div>
+
+<div class="modal-backdrop" id="py-modal" onclick="if (event.target === this) closePython()">
+  <div class="modal" role="dialog" aria-label="Python-Code">
+    <div class="modal-head">
+      <h2>🐍 Python-Code aus dem Flussdiagramm</h2>
+      <button onclick="closePython()" title="Schließen (Esc)">✕</button>
+    </div>
+    <div id="py-warnings"></div>
+    <textarea id="py-code" readonly spellcheck="false"></textarea>
+    <div class="modal-foot">
+      <button onclick="copyPython()" id="py-copy-btn">📋 Kopieren</button>
+      <button class="primary" onclick="downloadPython()">⬇ Als .py speichern</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const COLORS = [
+    { fill: '#dcfce7', stroke: '#16a34a' }, // Grün
+    { fill: '#dbeafe', stroke: '#2563eb' }, // Blau
+    { fill: '#fef3c7', stroke: '#d97706' }, // Gelb/Amber
+    { fill: '#f3e8ff', stroke: '#9333ea' }, // Lila
+    { fill: '#fee2e2', stroke: '#dc2626' }, // Rot
+    { fill: '#ffffff', stroke: '#334155' }  // Weiß
+  ];
+
+  let nodes = [];
+  let edges = [];
+  let selected = null; // { kind: 'node'|'edge', id: string }
+  let zoom = 1;
+  let connectMode = false;
+  let pendingSource = null; // { nodeId, port }
+  let draggingNode = null;
+  let dragOffset = { x: 0, y: 0 };
+  let tempLineStart = null;
+  let undoStack = [];
+  let redoStack = [];
+  let dragHistoryRecorded = false;
+  let internalClipboard = null;
+
+  const svg = document.getElementById('diagram');
+  const nodesLayer = document.getElementById('nodes-layer');
+  const edgesLayer = document.getElementById('edges-layer');
+  const tempArrow = document.getElementById('temp-arrow');
+  const wrapper = document.getElementById('canvas-wrapper');
+  const viewport = document.getElementById('viewport');
+
+  function updateThemeButton() {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const btn = document.getElementById('btn-theme');
+    btn.textContent = dark ? '☀ Hell' : '🌙 Dunkel';
+    btn.title = dark ? 'Zum hellen Modus wechseln' : 'Zum Dark Mode wechseln';
+  }
+
+  function toggleTheme() {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const next = dark ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('pap-theme', next); } catch (_) {}
+    updateThemeButton();
+    setStatus(next === 'dark' ? 'Dark Mode aktiviert.' : 'Heller Modus aktiviert.');
+  }
+
+  function uid() {
+    return 'id_' + Math.random().toString(36).slice(2, 9);
+  }
+
+  function snapshotState() {
+    return JSON.parse(JSON.stringify({
+      nodes,
+      edges,
+      selected
+    }));
+  }
+
+  function statesEqual(a, b) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+
+  function recordHistory() {
+    const snapshot = snapshotState();
+    if (undoStack.length === 0 || !statesEqual(undoStack[undoStack.length - 1], snapshot)) {
+      undoStack.push(snapshot);
+      if (undoStack.length > 100) undoStack.shift();
+    }
+    redoStack = [];
+  }
+
+  function applySnapshot(snapshot) {
+    nodes = snapshot.nodes.map(n => ({ ...n }));
+    edges = snapshot.edges.map(e => ({ ...e }));
+    selected = snapshot.selected ? { ...snapshot.selected } : null;
+    updateInspector();
+    render();
+  }
+
+  function undo() {
+    if (undoStack.length === 0) {
+      setStatus('Keine weitere Aktion zum Rückgängigmachen.');
+      return;
+    }
+    redoStack.push(snapshotState());
+    applySnapshot(undoStack.pop());
+    setStatus('Letzte Änderung rückgängig gemacht.');
+  }
+
+  function redo() {
+    if (redoStack.length === 0) {
+      setStatus('Keine Aktion zum Wiederholen.');
+      return;
+    }
+    undoStack.push(snapshotState());
+    applySnapshot(redoStack.pop());
+    setStatus('Änderung wiederholt.');
+  }
+
+  function copySelected() {
+    if (!selected) {
+      setStatus('Zuerst ein Symbol oder einen Pfeil auswählen.');
+      return;
+    }
+    if (selected.kind === 'node') {
+      const node = nodes.find(n => n.id === selected.id);
+      if (!node) return;
+      internalClipboard = { kind: 'node', item: JSON.parse(JSON.stringify(node)) };
+    } else {
+      const edge = edges.find(e => e.id === selected.id);
+      if (!edge) return;
+      internalClipboard = { kind: 'edge', item: JSON.parse(JSON.stringify(edge)) };
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(JSON.stringify(internalClipboard)).catch(() => {});
+    }
+    setStatus(internalClipboard.kind === 'node' ? 'Symbol kopiert.' : 'Pfeil kopiert.');
+  }
+
+  function pasteClipboardValue(data) {
+    let clipboard = data;
+    if (typeof data === 'string') {
+      try {
+        clipboard = JSON.parse(data);
+      } catch (_) {
+        return false;
+      }
+    }
+    if (!clipboard || (clipboard.kind !== 'node' && clipboard.kind !== 'edge')) return false;
+
+    recordHistory();
+    if (clipboard.kind === 'node') {
+      const node = JSON.parse(JSON.stringify(clipboard.item));
+      node.id = uid();
+      node.x += 20;
+      node.y += 20;
+      nodes.push(node);
+      selectItem('node', node.id);
+      setStatus('Symbol eingefügt.');
+    } else {
+      const edge = JSON.parse(JSON.stringify(clipboard.item));
+      if (!nodes.some(n => n.id === edge.from) || !nodes.some(n => n.id === edge.to)) {
+        undoStack.pop();
+        setStatus('Pfeil kann nicht eingefügt werden, weil die verbundenen Symbole fehlen.');
+        return true;
+      }
+      edge.id = uid();
+      edge.offset = (edge.offset || 0) + 20;
+      edges.push(edge);
+      selectItem('edge', edge.id);
+      setStatus('Pfeil eingefügt.');
+    }
+    render();
+    return true;
+  }
+
+  async function pasteSelected() {
+    if (internalClipboard) {
+      pasteClipboardValue(internalClipboard);
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!pasteClipboardValue(text)) {
+          setStatus('Die Zwischenablage enthält keine kopierten Diagrammelemente.');
+        }
+      } catch (_) {
+        setStatus('Einfügen aus der Zwischenablage ist nicht erlaubt.');
+      }
+    } else {
+      setStatus('Zwischenablage wird von diesem Browser nicht unterstützt.');
+    }
+  }
+
+  function initSwatches() {
+    const container = document.getElementById('color-swatches');
+    COLORS.forEach((c, idx) => {
+      const div = document.createElement('div');
+      div.className = 'color-swatch';
+      div.style.background = c.fill;
+      div.style.borderColor = c.stroke;
+      div.onclick = () => {
+        if (!selected || selected.kind !== 'node') return;
+        const n = nodes.find(x => x.id === selected.id);
+        if (n) {
+          recordHistory();
+          n.fill = c.fill;
+          n.stroke = c.stroke;
+          render();
+          updateInspector();
+        }
+      };
+      container.appendChild(div);
+    });
+  }
+
+  function addNode(type) {
+    recordHistory();
+    const scrollX = viewport.scrollLeft / zoom;
+    const scrollY = viewport.scrollTop / zoom;
+    const defaults = {
+      terminal: { text: 'Start', w: 140, h: 52, fill: '#dcfce7', stroke: '#16a34a' },
+      process:  { text: 'Anweisung', w: 180, h: 64, fill: '#dbeafe', stroke: '#2563eb' },
+      decision: { text: 'Bedingung?', w: 170, h: 90, fill: '#fef3c7', stroke: '#d97706' },
+      io:       { text: 'Ausgabe', w: 180, h: 58, fill: '#f3e8ff', stroke: '#9333ea' }
+    };
+    const d = defaults[type];
+    const node = {
+      id: uid(),
+      type,
+      x: Math.round((scrollX + 260 + (nodes.length % 5) * 30) / 20) * 20,
+      y: Math.round((scrollY + 140 + (nodes.length % 5) * 30) / 20) * 20,
+      w: d.w,
+      h: d.h,
+      text: d.text,
+      fill: d.fill,
+      stroke: d.stroke
+    };
+    nodes.push(node);
+    selectItem('node', node.id);
+    render();
+  }
+
+  function getPorts(n) {
+    return {
+      top:    { x: n.x + n.w / 2, y: n.y },
+      right:  { x: n.x + n.w,     y: n.y + n.h / 2 },
+      bottom: { x: n.x + n.w / 2, y: n.y + n.h },
+      left:   { x: n.x,           y: n.y + n.h / 2 }
+    };
+  }
+
+  function toggleConnectMode(forceState) {
+    connectMode = typeof forceState === 'boolean' ? forceState : !connectMode;
+    pendingSource = null;
+    tempArrow.style.display = 'none';
+    document.getElementById('btn-connect').classList.toggle('active', connectMode);
+    svg.classList.toggle('connect-mode', connectMode);
+    setStatus(connectMode
+      ? 'Pfeil-Modus aktiv: Klicke auf einen Verbindungspunkt am Start-Symbol und ziehe oder klicke auf das Ziel-Symbol.'
+      : 'Bereit.');
+  }
+
+  function setStatus(msg) {
+    document.getElementById('status-text').textContent = msg;
+  }
+
+  function selectItem(kind, id) {
+    selected = id ? { kind, id } : null;
+    updateInspector();
+    render();
+  }
+
+  function updateInspector() {
+    const emptyEl = document.getElementById('inspector-empty');
+    const nodeEl = document.getElementById('inspector-node');
+    const edgeEl = document.getElementById('inspector-edge');
+
+    emptyEl.style.display = 'none';
+    nodeEl.style.display = 'none';
+    edgeEl.style.display = 'none';
+
+    if (!selected) {
+      emptyEl.style.display = 'block';
+      return;
+    }
+
+    if (selected.kind === 'node') {
+      const n = nodes.find(x => x.id === selected.id);
+      if (!n) return;
+      nodeEl.style.display = 'flex';
+      document.getElementById('node-text').value = n.text;
+      document.getElementById('node-type').value = n.type;
+      document.getElementById('node-w').value = n.w;
+      document.getElementById('node-h').value = n.h;
+    } else if (selected.kind === 'edge') {
+      const e = edges.find(x => x.id === selected.id);
+      if (!e) return;
+      edgeEl.style.display = 'flex';
+      document.getElementById('edge-label').value = e.label || '';
+      document.getElementById('edge-style').value = e.style || 'orthogonal';
+      document.getElementById('edge-offset').value = e.offset || 0;
+    }
+  }
+
+  function updateSelectedNode() {
+    if (!selected || selected.kind !== 'node') return;
+    const n = nodes.find(x => x.id === selected.id);
+    if (!n) return;
+    recordHistory();
+    n.text = document.getElementById('node-text').value;
+    n.type = document.getElementById('node-type').value;
+    render();
+  }
+
+  function updateSelectedNodeSize() {
+    if (!selected || selected.kind !== 'node') return;
+    const n = nodes.find(x => x.id === selected.id);
+    if (!n) return;
+    recordHistory();
+    const w = parseInt(document.getElementById('node-w').value, 10);
+    const h = parseInt(document.getElementById('node-h').value, 10);
+    if (w >= 60 && w <= 800) n.w = w;
+    if (h >= 36 && h <= 600) n.h = h;
+    render();
+  }
+
+  function updateSelectedEdge() {
+    if (!selected || selected.kind !== 'edge') return;
+    const e = edges.find(x => x.id === selected.id);
+    if (!e) return;
+    recordHistory();
+    e.label = document.getElementById('edge-label').value;
+    e.style = document.getElementById('edge-style').value;
+    e.offset = parseInt(document.getElementById('edge-offset').value, 10) || 0;
+    render();
+  }
+
+  function deleteSelected() {
+    if (!selected) return;
+    recordHistory();
+    if (selected.kind === 'node') {
+      nodes = nodes.filter(n => n.id !== selected.id);
+      edges = edges.filter(e => e.from !== selected.id && e.to !== selected.id);
+    } else if (selected.kind === 'edge') {
+      edges = edges.filter(e => e.id !== selected.id);
+    }
+    selectItem(null, null);
+  }
+
+  function computeEdgePath(e) {
+    const n1 = nodes.find(n => n.id === e.from);
+    const n2 = nodes.find(n => n.id === e.to);
+    if (!n1 || !n2) return { d: '', labelPos: { x: 0, y: 0 } };
+
+    const p1 = getPorts(n1)[e.fromPort];
+    const p2 = getPorts(n2)[e.toPort];
+    const offset = e.offset || 0;
+
+    if (e.style === 'straight') {
+      return {
+        d: `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`,
+        labelPos: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }
+      };
+    }
+
+    const pad = 26;
+    const dirVec = {
+      top:    { x: 0, y: -1 },
+      bottom: { x: 0, y: 1 },
+      left:   { x: -1, y: 0 },
+      right:  { x: 1, y: 0 }
+    };
+    const d1 = dirVec[e.fromPort];
+    const d2 = dirVec[e.toPort];
+
+    const s1 = { x: p1.x + d1.x * pad, y: p1.y + d1.y * pad };
+    const e1 = { x: p2.x + d2.x * pad, y: p2.y + d2.y * pad };
+
+    let pts = [p1, s1];
+
+    if (offset !== 0) {
+      // Routing with manual lateral channel (great for loop back-edges!)
+      if (e.fromPort === 'left' || e.fromPort === 'right' || e.toPort === 'left' || e.toPort === 'right') {
+        const channelX = (e.fromPort === 'left' || e.toPort === 'left')
+          ? Math.min(s1.x, e1.x) - Math.abs(offset)
+          : Math.max(s1.x, e1.x) + Math.abs(offset);
+        pts.push({ x: channelX, y: s1.y });
+        pts.push({ x: channelX, y: e1.y });
+      } else {
+        const midY = (s1.y + e1.y) / 2 + offset;
+        pts.push({ x: s1.x, y: midY });
+        pts.push({ x: e1.x, y: midY });
+      }
+    } else {
+      if ((e.fromPort === 'bottom' || e.fromPort === 'top') && (e.toPort === 'top' || e.toPort === 'bottom')) {
+        const midY = (s1.y + e1.y) / 2;
+        pts.push({ x: s1.x, y: midY });
+        pts.push({ x: e1.x, y: midY });
+      } else if ((e.fromPort === 'left' || e.fromPort === 'right') && (e.toPort === 'left' || e.toPort === 'right')) {
+        const midX = (s1.x + e1.x) / 2;
+        pts.push({ x: midX, y: s1.y });
+        pts.push({ x: midX, y: e1.y });
+      } else if (e.fromPort === 'left' || e.fromPort === 'right') {
+        pts.push({ x: e1.x, y: s1.y });
+      } else {
+        pts.push({ x: s1.x, y: e1.y });
+      }
+    }
+
+    pts.push(e1, p2);
+
+    const d = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${Math.round(pt.x)} ${Math.round(pt.y)}`).join(' ');
+    const labelPos = {
+      x: Math.round((p1.x + s1.x) / 2 + (d1.y !== 0 ? 18 : 0)),
+      y: Math.round((p1.y + s1.y) / 2 + (d1.x !== 0 ? -12 : 0))
+    };
+
+    return { d, labelPos };
+  }
+
+  function createSvgEl(tag, attrs = {}) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, v);
+    }
+    return el;
+  }
+
+  function render() {
+    edgesLayer.innerHTML = '';
+    nodesLayer.innerHTML = '';
+
+    // Render edges
+    edges.forEach(e => {
+      const isSel = selected && selected.kind === 'edge' && selected.id === e.id;
+      const g = createSvgEl('g', { class: 'edge-group' + (isSel ? ' selected' : '') });
+      const { d, labelPos } = computeEdgePath(e);
+
+      const hit = createSvgEl('path', { d, class: 'edge-hit' });
+      const path = createSvgEl('path', {
+        d,
+        class: 'edge-line',
+        'marker-end': isSel ? 'url(#arrowhead-selected)' : 'url(#arrowhead)'
+      });
+
+      g.appendChild(hit);
+      g.appendChild(path);
+
+      if (e.label && e.label.trim() !== '') {
+        const w = Math.max(28, e.label.length * 8 + 12);
+        const bg = createSvgEl('rect', {
+          x: labelPos.x - w / 2,
+          y: labelPos.y - 11,
+          width: w,
+          height: 22,
+          class: 'edge-label-bg'
+        });
+        const txt = createSvgEl('text', {
+          x: labelPos.x,
+          y: labelPos.y,
+          class: 'edge-label-text'
+        });
+        txt.textContent = e.label;
+        g.appendChild(bg);
+        g.appendChild(txt);
+      }
+
+      g.addEventListener('mousedown', (ev) => {
+        ev.stopPropagation();
+        selectItem('edge', e.id);
+      });
+      g.addEventListener('dblclick', (ev) => {
+        ev.stopPropagation();
+        const newLabel = prompt('Pfeil-Beschriftung (z. B. Ja oder Nein):', e.label || '');
+        if (newLabel !== null) {
+          recordHistory();
+          e.label = newLabel;
+          render();
+          updateInspector();
+        }
+      });
+
+      edgesLayer.appendChild(g);
+    });
+
+    // Render nodes
+    nodes.forEach(n => {
+      const isSel = selected && selected.kind === 'node' && selected.id === n.id;
+      const g = createSvgEl('g', {
+        class: 'node-group' + (isSel ? ' selected' : ''),
+        transform: `translate(${n.x}, ${n.y})`
+      });
+
+      let shape;
+      if (n.type === 'terminal') {
+        shape = createSvgEl('rect', {
+          x: 0, y: 0, width: n.w, height: n.h,
+          rx: n.h / 2, ry: n.h / 2,
+          fill: n.fill, stroke: n.stroke, class: 'node-shape'
+        });
+      } else if (n.type === 'process') {
+        shape = createSvgEl('rect', {
+          x: 0, y: 0, width: n.w, height: n.h,
+          rx: 4, ry: 4,
+          fill: n.fill, stroke: n.stroke, class: 'node-shape'
+        });
+      } else if (n.type === 'decision') {
+        const pts = `${n.w/2},0 ${n.w},${n.h/2} ${n.w/2},${n.h} 0,${n.h/2}`;
+        shape = createSvgEl('polygon', {
+          points: pts,
+          fill: n.fill, stroke: n.stroke, class: 'node-shape'
+        });
+      } else if (n.type === 'io') {
+        const skew = 18;
+        const pts = `${skew},0 ${n.w},0 ${n.w - skew},${n.h} 0,${n.h}`;
+        shape = createSvgEl('polygon', {
+          points: pts,
+          fill: n.fill, stroke: n.stroke, class: 'node-shape'
+        });
+      }
+      g.appendChild(shape);
+
+      // Multiline text
+      const lines = (n.text || '').split('\n');
+      const lineHeight = 17;
+      const startY = n.h / 2 - ((lines.length - 1) * lineHeight) / 2;
+      lines.forEach((line, i) => {
+        const t = createSvgEl('text', {
+          x: n.w / 2,
+          y: startY + i * lineHeight,
+          'text-anchor': 'middle',
+          'dominant-baseline': 'central',
+          'font-size': '13',
+          'font-weight': '600',
+          fill: '#0f172a',
+          style: 'pointer-events:none;'
+        });
+        t.textContent = line;
+        g.appendChild(t);
+      });
+
+      // Connection ports
+      const localPorts = {
+        top:    { x: n.w / 2, y: 0 },
+        right:  { x: n.w,     y: n.h / 2 },
+        bottom: { x: n.w / 2, y: n.h },
+        left:   { x: 0,       y: n.h / 2 }
+      };
+      for (const [portName, pt] of Object.entries(localPorts)) {
+        const c = createSvgEl('circle', {
+          cx: pt.x, cy: pt.y, r: 5, class: 'port',
+          'data-node': n.id, 'data-port': portName
+        });
+        c.addEventListener('mousedown', (ev) => {
+          ev.stopPropagation();
+          startConnection(n.id, portName);
+        });
+        c.addEventListener('mouseup', (ev) => {
+          ev.stopPropagation();
+          finishConnection(n.id, portName);
+        });
+        g.appendChild(c);
+      }
+
+      g.addEventListener('mousedown', (ev) => {
+        ev.stopPropagation();
+        if (connectMode) {
+          // Allow clicking node center to auto-pick best port
+          const bestPort = pendingSource ? 'top' : 'bottom';
+          if (!pendingSource) {
+            startConnection(n.id, bestPort);
+          } else {
+            finishConnection(n.id, bestPort);
+          }
+          return;
+        }
+        selectItem('node', n.id);
+        const pt = getSvgPoint(ev);
+        draggingNode = n;
+        dragOffset = { x: pt.x - n.x, y: pt.y - n.y };
+        dragHistoryRecorded = false;
+      });
+
+      g.addEventListener('dblclick', (ev) => {
+        ev.stopPropagation();
+        const newTxt = prompt('Symbol beschriften (für Zeilenumbruch \n eingeben):', n.text.replace(/\n/g, '\\n'));
+        if (newTxt !== null) {
+          recordHistory();
+          n.text = newTxt.replace(/\\n/g, '\n');
+          render();
+          updateInspector();
+        }
+      });
+
+      nodesLayer.appendChild(g);
+    });
+  }
+
+  function getSvgPoint(ev) {
+    const rect = svg.getBoundingClientRect();
+    return {
+      x: (ev.clientX - rect.left) / zoom,
+      y: (ev.clientY - rect.top) / zoom
+    };
+  }
+
+  function startConnection(nodeId, port) {
+    pendingSource = { nodeId, port };
+    const n = nodes.find(x => x.id === nodeId);
+    const p = getPorts(n)[port];
+    tempLineStart = p;
+    tempArrow.setAttribute('d', `M ${p.x} ${p.y} L ${p.x} ${p.y}`);
+    tempArrow.style.display = 'block';
+    setStatus('Ziehe oder klicke jetzt auf einen Verbindungspunkt am Ziel-Symbol...');
+  }
+
+  function finishConnection(targetNodeId, targetPort) {
+    if (!pendingSource) return;
+    if (pendingSource.nodeId !== targetNodeId) {
+      recordHistory();
+      const edge = {
+        id: uid(),
+        from: pendingSource.nodeId,
+        fromPort: pendingSource.port,
+        to: targetNodeId,
+        toPort: targetPort,
+        label: '',
+        style: 'orthogonal',
+        offset: 0
+      };
+      edges.push(edge);
+      selectItem('edge', edge.id);
+    }
+    pendingSource = null;
+    tempArrow.style.display = 'none';
+    if (connectMode) toggleConnectMode(false);
+    render();
+  }
+
+  window.addEventListener('mousemove', (ev) => {
+    if (draggingNode) {
+      if (!dragHistoryRecorded) {
+        recordHistory();
+        dragHistoryRecorded = true;
+      }
+      const pt = getSvgPoint(ev);
+      draggingNode.x = Math.max(0, Math.round((pt.x - dragOffset.x) / 10) * 10);
+      draggingNode.y = Math.max(0, Math.round((pt.y - dragOffset.y) / 10) * 10);
+      render();
+    } else if (pendingSource && tempLineStart) {
+      const pt = getSvgPoint(ev);
+      tempArrow.setAttribute('d', `M ${tempLineStart.x} ${tempLineStart.y} L ${pt.x} ${pt.y}`);
+    }
+  });
+
+  window.addEventListener('mouseup', () => {
+    draggingNode = null;
+    if (pendingSource && !connectMode) {
+      pendingSource = null;
+      tempArrow.style.display = 'none';
+      setStatus('Bereit.');
+    }
+  });
+
+  svg.addEventListener('mousedown', () => {
+    if (pendingSource) {
+      pendingSource = null;
+      tempArrow.style.display = 'none';
+    }
+    selectItem(null, null);
+  });
+
+  window.addEventListener('keydown', (ev) => {
+    const target = ev.target;
+    const tag = target && target.tagName ? target.tagName.toLowerCase() : '';
+    const isEditable = tag === 'input' || tag === 'textarea' || target.isContentEditable;
+
+    if (!isEditable && (ev.ctrlKey || ev.metaKey)) {
+      const key = ev.key.toLowerCase();
+      if (key === 'c') {
+        ev.preventDefault();
+        copySelected();
+        return;
+      }
+      if (key === 'v') {
+        ev.preventDefault();
+        pasteSelected();
+        return;
+      }
+      if (key === 'z') {
+        ev.preventDefault();
+        if (ev.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (key === 'y') {
+        ev.preventDefault();
+        redo();
+        return;
+      }
+    }
+
+    if (ev.key === 'Delete' || ev.key === 'Backspace') {
+      if (tag !== 'input' && tag !== 'textarea') {
+        deleteSelected();
+      }
+    } else if (ev.key === 'Escape') {
+      closePython();
+      toggleConnectMode(false);
+      selectItem(null, null);
+    }
+  });
+
+  function changeZoom(delta) {
+    zoom = Math.min(2.0, Math.max(0.4, Math.round((zoom + delta) * 100) / 100));
+    wrapper.style.transform = `scale(${zoom})`;
+    document.getElementById('zoom-label').textContent = Math.round(zoom * 100) + '%';
+  }
+
+  function resetZoom() {
+    zoom = 1;
+    wrapper.style.transform = 'scale(1)';
+    document.getElementById('zoom-label').textContent = '100%';
+  }
+
+  function clearCanvas() {
+    if (nodes.length > 0 && !confirm('Möchtest du wirklich die gesamte Zeichenfläche leeren?')) return;
+    recordHistory();
+    nodes = [];
+    edges = [];
+    selectItem(null, null);
+    render();
+  }
+
+  function loadTemplate() {
+    recordHistory();
+    nodes = [
+      { id: 'n1', type: 'terminal', x: 420, y: 40,  w: 140, h: 50, text: 'Start', fill: '#dcfce7', stroke: '#16a34a' },
+      { id: 'n2', type: 'process',  x: 340, y: 130, w: 300, h: 64, text: 'L = [23, 7, 45, 19, 2, 17, 11, 4]\nd = 0', fill: '#dbeafe', stroke: '#2563eb' },
+      { id: 'n3', type: 'decision', x: 405, y: 240, w: 170, h: 90, text: 'd < 7 ?', fill: '#fef3c7', stroke: '#d97706' },
+      { id: 'n4', type: 'io',       x: 680, y: 256, w: 180, h: 58, text: 'print(L)', fill: '#f3e8ff', stroke: '#9333ea' },
+      { id: 'n5', type: 'terminal', x: 700, y: 360, w: 140, h: 50, text: 'Ende', fill: '#fee2e2', stroke: '#dc2626' },
+      { id: 'n6', type: 'process',  x: 410, y: 380, w: 160, h: 56, text: 'p = d + 1', fill: '#dbeafe', stroke: '#2563eb' },
+      { id: 'n7', type: 'decision', x: 405, y: 480, w: 170, h: 90, text: 'p > 0 ?', fill: '#fef3c7', stroke: '#d97706' },
+      { id: 'n8', type: 'process',  x: 680, y: 497, w: 160, h: 56, text: 'd = d + 1', fill: '#dbeafe', stroke: '#2563eb' },
+      { id: 'n9', type: 'decision', x: 390, y: 620, w: 200, h: 96, text: 'L[p] < L[p-1] ?', fill: '#fef3c7', stroke: '#d97706' },
+      { id: 'n10', type: 'process', x: 160, y: 640, w: 140, h: 56, text: 'p = 0', fill: '#dbeafe', stroke: '#2563eb' },
+      { id: 'n11', type: 'process', x: 375, y: 765, w: 230, h: 105, text: 'hilf = L[p]\nL[p] = L[p-1]\nL[p-1] = hilf\np = p - 1\nprint(L)', fill: '#dbeafe', stroke: '#2563eb' }
+    ];
+    edges = [
+      { id: 'e1',  from: 'n1', fromPort: 'bottom', to: 'n2', toPort: 'top',    label: '',     style: 'orthogonal', offset: 0 },
+      { id: 'e2',  from: 'n2', fromPort: 'bottom', to: 'n3', toPort: 'top',    label: '',     style: 'orthogonal', offset: 0 },
+      { id: 'e3',  from: 'n3', fromPort: 'right',  to: 'n4', toPort: 'left',   label: 'Nein', style: 'orthogonal', offset: 0 },
+      { id: 'e4',  from: 'n4', fromPort: 'bottom', to: 'n5', toPort: 'top',    label: '',     style: 'orthogonal', offset: 0 },
+      { id: 'e5',  from: 'n3', fromPort: 'bottom', to: 'n6', toPort: 'top',    label: 'Ja',   style: 'orthogonal', offset: 0 },
+      { id: 'e6',  from: 'n6', fromPort: 'bottom', to: 'n7', toPort: 'top',    label: '',     style: 'orthogonal', offset: 0 },
+      { id: 'e7',  from: 'n7', fromPort: 'right',  to: 'n8', toPort: 'left',   label: 'Nein', style: 'orthogonal', offset: 0 },
+      { id: 'e8',  from: 'n8', fromPort: 'right',  to: 'n3', toPort: 'top',    label: '',     style: 'orthogonal', offset: 80 },
+      { id: 'e9',  from: 'n7', fromPort: 'bottom', to: 'n9', toPort: 'top',    label: 'Ja',   style: 'orthogonal', offset: 0 },
+      { id: 'e10', from: 'n9', fromPort: 'left',   to: 'n10', toPort: 'right', label: 'Nein', style: 'orthogonal', offset: 0 },
+      { id: 'e11', from: 'n9', fromPort: 'bottom', to: 'n11', toPort: 'top',   label: 'Ja',   style: 'orthogonal', offset: 0 },
+      { id: 'e12', from: 'n10', fromPort: 'left',  to: 'n7', toPort: 'top',    label: '',     style: 'orthogonal', offset: -60 },
+      { id: 'e13', from: 'n11', fromPort: 'left',  to: 'n7', toPort: 'top',    label: '',     style: 'orthogonal', offset: -250 }
+    ];
+    selectItem(null, null);
+    render();
+  }
+
+  function saveJSON() {
+    const data = JSON.stringify({ nodes, edges }, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'flussdiagramm.json';
+    a.click();
+  }
+
+  function loadJSON(ev) {
+    const file = ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const parsed = JSON.parse(e.target.result);
+        if (Array.isArray(parsed.nodes) && Array.isArray(parsed.edges)) {
+          recordHistory();
+          nodes = parsed.nodes;
+          edges = parsed.edges;
+          selectItem(null, null);
+          render();
+        }
+      } catch (err) {
+        alert('Datei konnte nicht gelesen werden.');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // Export bleibt immer hell (weißer Hintergrund), unabhängig vom aktuellen Modus
+  function getCleanSvgString() {
+    const clone = svg.cloneNode(true);
+    // Remove ports and temp arrow
+    clone.querySelectorAll('.port, #temp-arrow, .edge-hit').forEach(el => el.remove());
+    // Inline essential styles for standalone export
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+    style.textContent = `
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+      .node-shape { stroke-width: 2; }
+      .edge-line { fill: none; stroke: #334155; stroke-width: 2.2; stroke-linejoin: round; }
+      .edge-label-bg { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1; rx: 4; }
+      .edge-label-text { font-size: 12px; font-weight: 600; fill: #0f172a; text-anchor: middle; dominant-baseline: central; }
+    `;
+    clone.insertBefore(style, clone.firstChild);
+
+    // Crop bounding box around content
+    let minX = Infinity, minY = Infinity, maxX = 0, maxY = 0;
+    nodes.forEach(n => {
+      minX = Math.min(minX, n.x - 100);
+      minY = Math.min(minY, n.y - 60);
+      maxX = Math.max(maxX, n.x + n.w + 140);
+      maxY = Math.max(maxY, n.y + n.h + 80);
+    });
+    if (!isFinite(minX)) { minX = 0; minY = 0; maxX = 1200; maxY = 800; }
+    minX = Math.max(0, minX);
+    minY = Math.max(0, minY);
+    const w = maxX - minX;
+    const h = maxY - minY;
+    clone.setAttribute('viewBox', `${minX} ${minY} ${w} ${h}`);
+    clone.setAttribute('width', w);
+    clone.setAttribute('height', h);
+
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    bg.setAttribute('x', minX);
+    bg.setAttribute('y', minY);
+    bg.setAttribute('width', w);
+    bg.setAttribute('height', h);
+    bg.setAttribute('fill', '#ffffff');
+    clone.insertBefore(bg, clone.firstChild);
+
+    return { xml: new XMLSerializer().serializeToString(clone), w, h };
+  }
+
+  function exportSVG() {
+    const { xml } = getCleanSvgString();
+    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'flussdiagramm.svg';
+    a.click();
+  }
+
+  function exportPNG() {
+    const { xml, w, h } = getCleanSvgString();
+    const img = new Image();
+    const svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    img.onload = () => {
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = w * scale;
+      canvas.height = h * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = 'flussdiagramm.png';
+      a.click();
+    };
+    img.src = url;
+  }
+
+  function goToMenu() {
+    if (undoStack.length > 0 && !confirm('Nicht gespeicherte Änderungen am Diagramm gehen verloren (vorher „Projekt speichern“ nutzen). Trotzdem zum Menü?')) return;
+    window.location.href = 'index.html';
+  }
+
+  // ===== PYTHON-EXPORT START =====
+  const PY_SKIP = new Set(['and', 'or', 'not', 'in', 'is', 'if', 'else', 'elif', 'True', 'False', 'None',
+    'lambda', 'for', 'while', 'pass', 'break', 'continue', 'return', 'del',
+    'print', 'len', 'range', 'input', 'int', 'float', 'str', 'bool', 'list', 'dict', 'set', 'tuple',
+    'min', 'max', 'sum', 'abs', 'sorted', 'reversed', 'round', 'enumerate', 'zip', 'map', 'filter',
+    'any', 'all', 'type', 'math', 'random']);
+
+  class PyUnstructured extends Error {}
+
+  function pyTranslateExpr(s) {
+    return s
+      .replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/≠/g, '!=').replace(/<>/g, '!=')
+      .replace(/\bUND\b|\bAND\b/g, 'and')
+      .replace(/\bODER\b|\bOR\b/g, 'or')
+      .replace(/\bNICHT\b|\bNOT\b/g, 'not')
+      .replace(/\s+mod\s+/gi, ' % ')
+      .replace(/\s+div\s+/gi, ' // ');
+  }
+
+  function pyCond(text) {
+    let c = (text || '').split('\n').map(s => s.trim()).filter(Boolean).join(' ');
+    c = c.replace(/\?+\s*$/, '').trim();
+    c = pyTranslateExpr(c).replace(/(?<![<>=!])=(?!=)/g, '==');
+    return c;
+  }
+
+  // Trennt "lhs op= rhs" am ersten echten Zuweisungs-Gleichheitszeichen (nicht ==, <=, >=, !=)
+  function pySplitAssign(line) {
+    let depth = 0, quote = null;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; continue; }
+      if (c === '"' || c === "'") { quote = c; continue; }
+      if ('([{'.includes(c)) depth++;
+      else if (')]}'.includes(c)) depth--;
+      else if (c === '=' && depth === 0) {
+        const prev = line[i - 1], next = line[i + 1];
+        if (next === '=') { i++; continue; }
+        if (prev === '<' || prev === '>' || prev === '!' || prev === '=') continue;
+        let lhs = line.slice(0, i), op = '';
+        const m = lhs.match(/(\*\*|\/\/|<<|>>|[+\-*\/%@&|^])$/);
+        if (m) { op = m[1]; lhs = lhs.slice(0, -op.length); }
+        return { lhs: lhs.trim(), op, rhs: line.slice(i + 1).trim() };
+      }
+    }
+    return null;
+  }
+
+  function pyStripStrings(s) {
+    return s.replace(/(["'])(?:\\.|(?!\1).)*\1/g, '""');
+  }
+
+  // Sieht der Text wie ein Python-Ausdruck aus (und nicht wie ein normaler deutscher Satz)?
+  function pyLooksLikeExpr(e) {
+    const t = pyStripStrings(e);
+    const kw = ['and', 'or', 'not', 'in', 'is', 'if', 'else', 'for'];
+    const re = /([A-Za-z_]\w*)\s+([A-Za-z_]\w*)/g;
+    let m;
+    while ((m = re.exec(t))) {
+      if (!kw.includes(m[1]) && !kw.includes(m[2])) return false;
+      re.lastIndex = m.index + m[1].length;
+    }
+    return true;
+  }
+
+  // Meldet Variablen/Listen, die benutzt werden, bevor sie im Ablauf zugewiesen wurden
+  function pyCheckUses(expr, defined, warns, seen, where) {
+    const t = pyStripStrings(expr);
+    if (/\b(for|lambda)\b/.test(t)) return;
+    const re = /(^|[^.\w])([A-Za-z_]\w*)(\s*\()?/g;
+    let m;
+    while ((m = re.exec(t))) {
+      const name = m[2];
+      if (m[3] || PY_SKIP.has(name) || defined.has(name) || seen.has(name)) continue;
+      seen.add(name);
+      warns.push(`„${name}“ wird in „${where}“ benutzt, bevor es im Ablauf angelegt wurde. Deklariere die Variable/Liste weiter oben im Diagramm.`);
+    }
+  }
+
+  function pyTrack(line, defined, warns, seen, where) {
+    const a = pySplitAssign(line);
+    if (!a) { pyCheckUses(line, defined, warns, seen, where); return; }
+    if (a.op) pyCheckUses(a.lhs, defined, warns, seen, where);
+    pyCheckUses(a.rhs, defined, warns, seen, where);
+    a.lhs.split(',').forEach(p => {
+      const mm = p.trim().match(/^([A-Za-z_]\w*)(.*)$/);
+      if (!mm) return;
+      if (mm[2].trim()) pyCheckUses(p.trim(), defined, warns, seen, where);
+      else defined.add(mm[1]);
+    });
+  }
+
+  // Eine Textzeile eines Symbols -> Python-Zeilen
+  function pyLine(raw, ctx) {
+    let s = raw.trim();
+    if (!s) return null;
+    if (s.startsWith('#')) return { lines: [s] };
+    s = s.replace(/←|:=/g, '=');
+    let m = s.match(/^(?:eingabe|input|lies|lese|einlesen)\s*:\s*(.+)$/i)
+      || s.match(/^(?:eingabe|lies|lese|einlesen)\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)$/i);
+    if (m) {
+      const vars = m[1].split(',').map(v => v.trim()).filter(Boolean);
+      if (vars.every(v => /^[A-Za-z_]\w*$/.test(v))) {
+        return { lines: vars.map(v => `${v} = int(input("${v}: "))`) };
+      }
+    }
+    m = s.match(/^(?:ausgabe|ausgeben|gib\s+aus|output)\s*:\s*(.+)$/i)
+      || s.match(/^(?:ausgabe|ausgeben|gib\s+aus)\s+(.+)$/i);
+    if (m) {
+      const e = pyTranslateExpr(m[1].trim());
+      return { lines: [pyLooksLikeExpr(e) ? `print(${e})` : `print(${JSON.stringify(m[1].trim())})`] };
+    }
+    s = s.replace(/^([A-Za-z_]\w*)\s*(\+\+|--)$/, (_, v, o) => `${v} ${o === '++' ? '+=' : '-='} 1`);
+    s = pyTranslateExpr(s);
+    if (/^(pass|break|continue)$/.test(s)) return { lines: [s] };
+    const a = pySplitAssign(s);
+    if (a) {
+      const okL = a.lhs && a.lhs.split(',').every(p => /^[A-Za-z_]\w*(\s*(\[.*\]|\.\w+))*$/.test(p.trim()));
+      if (okL && a.rhs) return { lines: [s] };
+    } else if (/^[A-Za-z_][\w.]*\s*\(.*\)$/.test(s)) {
+      return { lines: [s] };
+    }
+    if (ctx.io) {
+      const base = s.match(/^([A-Za-z_]\w*)(\s*\[.*\])*$/);
+      if (base && ctx.known.has(base[1])) return { lines: [`print(${s})`] };
+      return { lines: [`print(${JSON.stringify(raw.trim())})`] };
+    }
+    return { lines: ['# ' + raw.trim()], note: true };
+  }
+
+  function pyNodeLines(n, known, track, warns, seen) {
+    const res = [];
+    const where = (n.text || '').split('\n')[0].trim() || n.type;
+    (n.text || '').split('\n').forEach(raw => {
+      const r = pyLine(raw, { io: n.type === 'io', known });
+      if (!r) return;
+      if (r.note) warns.push(`„${raw.trim()}“ ist keine gültige Python-Anweisung und wurde als Kommentar übernommen.`);
+      r.lines.forEach(l => {
+        if (track && !l.startsWith('#')) pyTrack(l, known, warns, seen, where);
+        res.push(l);
+      });
+    });
+    return res;
+  }
+
+  function generatePython(nodes, edges) {
+    if (!nodes.length) return { code: '', warnings: ['Das Diagramm ist leer.'], mode: 'leer' };
+
+    const byId = new Map(nodes.map(n => [n.id, n]));
+    const out = new Map(nodes.map(n => [n.id, []]));
+    const incoming = new Map(nodes.map(n => [n.id, 0]));
+    edges.forEach(e => {
+      if (byId.has(e.from) && byId.has(e.to)) {
+        out.get(e.from).push(e);
+        incoming.set(e.to, incoming.get(e.to) + 1);
+      }
+    });
+    const label = n => (n.text || '').split('\n')[0].trim() || n.type;
+
+    const start = nodes.find(n => n.type === 'terminal' && incoming.get(n.id) === 0 && /start|begin/i.test(n.text || ''))
+      || nodes.find(n => n.type === 'terminal' && incoming.get(n.id) === 0)
+      || nodes.find(n => incoming.get(n.id) === 0);
+    if (!start) {
+      return { code: '', warnings: ['Kein Startsymbol gefunden (ein Symbol ohne eingehenden Pfeil, z. B. „Start“).'], mode: 'fehler' };
+    }
+
+    const baseWarnings = [];
+    const reachable = new Set();
+    (function walk(id) {
+      if (reachable.has(id)) return;
+      reachable.add(id);
+      out.get(id).forEach(e => walk(e.to));
+    })(start.id);
+    const lost = nodes.filter(n => !reachable.has(n.id));
+    if (lost.length) {
+      baseWarnings.push('Nicht vom Start erreichbar (wird ignoriert): ' + lost.map(n => `„${label(n)}“`).join(', '));
+    }
+    const otherStarts = nodes.filter(n => incoming.get(n.id) === 0 && n !== start && reachable.has(n.id) === false && n.type === 'terminal');
+    if (otherStarts.length) baseWarnings.push('Mehrere Startsymbole gefunden – es wird „' + label(start) + '“ verwendet.');
+
+    const allAssigned = new Set();
+    nodes.forEach(n => (n.text || '').split('\n').forEach(l => {
+      const a = pySplitAssign(l.replace(/←|:=/g, '=').trim());
+      if (a) a.lhs.split(',').forEach(p => { const mm = p.trim().match(/^[A-Za-z_]\w*/); if (mm) allAssigned.add(mm[0]); });
+      const inp = l.trim().match(/^(?:eingabe|input|lies|lese|einlesen)\s*:?\s+([\w\s,]+)$/i);
+      if (inp) inp[1].split(',').forEach(v => allAssigned.add(v.trim()));
+    }));
+
+    // Ja-/Nein-Zweig einer Verzweigung bestimmen
+    function branches(n, warns) {
+      const es = out.get(n.id);
+      let yes = null, no = null;
+      es.forEach(e => {
+        const l = (e.label || '').trim().toLowerCase();
+        if (/^(ja|j|yes|y|true|wahr|richtig)$/.test(l)) yes = yes || e;
+        else if (/^(nein|n|no|false|falsch)$/.test(l)) no = no || e;
+      });
+      const rest = es.filter(e => e !== yes && e !== no);
+      if (!yes && rest.length) { yes = rest.shift(); warns.push(`Verzweigung „${label(n)}“: Pfeil ohne „Ja“/„Nein“-Beschriftung – als Ja-Zweig angenommen.`); }
+      if (!no && rest.length) { no = rest.shift(); warns.push(`Verzweigung „${label(n)}“: Pfeil ohne „Ja“/„Nein“-Beschriftung – als Nein-Zweig angenommen.`); }
+      if (!yes || !no) warns.push(`Verzweigung „${label(n)}“ hat nicht beide Pfeile (Ja und Nein). Der fehlende Zweig beendet das Programm.`);
+      return { yes, no };
+    }
+
+    // ---------- Versuch 1: saubere while/if-Struktur ----------
+    function structured() {
+      const lines = [], warns = [], defined = new Set(), emitted = new Set(), seen = new Set();
+      const ind = d => '    '.repeat(d);
+      const hasCode = from => lines.slice(from).some(l => !l.trim().startsWith('#'));
+
+      function reach(startId, stops) {
+        const res = new Set();
+        (function dfs(id) {
+          if (stops.has(id) || res.has(id)) return;
+          res.add(id);
+          out.get(id).forEach(e => dfs(e.to));
+        })(startId);
+        return res;
+      }
+      function bfsOrder(startId, stops) {
+        const order = [], seenB = new Set([startId]), queue = [startId];
+        while (queue.length) {
+          const id = queue.shift();
+          if (stops.has(id)) continue;
+          order.push(id);
+          out.get(id).forEach(e => { if (!seenB.has(e.to)) { seenB.add(e.to); queue.push(e.to); } });
+        }
+        return order;
+      }
+
+      // Erzeugt Code ab Knoten id, bis ein Knoten aus stops erreicht wird (Rückgabe) oder das Programm endet (null)
+      function emit(id, stops, depth) {
+        let cur = id;
+        for (;;) {
+          if (cur === null || cur === undefined) return null;
+          if (stops.has(cur)) return cur;
+          const n = byId.get(cur);
+          const outs = out.get(cur);
+          if (n.type === 'terminal' && outs.length === 0) return null;
+          if (emitted.has(cur)) throw new PyUnstructured();
+          emitted.add(cur);
+
+          if (n.type === 'terminal') { cur = outs[0].to; continue; }
+
+          if (n.type !== 'decision') {
+            pyNodeLines(n, defined, true, warns, seen).forEach(l => lines.push(ind(depth) + l));
+            if (outs.length > 1) warns.push(`Symbol „${label(n)}“ hat mehrere ausgehende Pfeile – nur der erste wird verwendet.`);
+            cur = outs.length ? outs[0].to : null;
+            continue;
+          }
+
+          // Verzweigung
+          const { yes, no } = branches(n, warns);
+          const yT = yes ? yes.to : null, nT = no ? no.to : null;
+          let cond = pyCond(n.text);
+          if (!cond) { warns.push('Eine Verzweigung hat keinen Text – Bedingung „True“ eingesetzt.'); cond = 'True'; }
+          pyCheckUses(cond, defined, warns, seen, label(n));
+
+          const rY = yT !== null ? reach(yT, stops) : new Set();
+          const rN = nT !== null ? reach(nT, stops) : new Set();
+          const loopY = rY.has(cur), loopN = rN.has(cur);
+          if (loopY && loopN) throw new PyUnstructured();
+
+          if (loopY || loopN) {
+            // Schleifenkopf: der Zweig, der zurück zur Raute führt, ist der Schleifenkörper
+            const bodyT = loopY ? yT : nT, exitT = loopY ? nT : yT;
+            lines.push(`${ind(depth)}while ${loopY ? cond : 'not (' + cond + ')'}:`);
+            const from = lines.length;
+            const r = emit(bodyT, new Set([cur]), depth + 1);
+            if (r !== cur) throw new PyUnstructured();
+            if (!hasCode(from)) lines.push(ind(depth + 1) + 'pass');
+            cur = exitT;
+            continue;
+          }
+
+          // Einfache Verzweigung: gemeinsamen Zusammenfluss-Knoten suchen
+          let merge = null;
+          if (yT !== null && nT !== null) {
+            merge = bfsOrder(yT, stops).find(x => rN.has(x));
+            if (merge === undefined) merge = null;
+          }
+          const bst = new Set(stops);
+          if (merge !== null) bst.add(merge);
+          const yEmpty = yT === null || bst.has(yT), nEmpty = nT === null || bst.has(nT);
+          let c = cond, A = yT, B = nT;
+          if (yEmpty && !nEmpty) { c = 'not (' + cond + ')'; A = nT; B = yT; }
+
+          lines.push(`${ind(depth)}if ${c}:`);
+          let from = lines.length;
+          const r1 = A === null ? null : emit(A, bst, depth + 1);
+          if (!hasCode(from)) lines.push(ind(depth + 1) + 'pass');
+
+          let r2;
+          if (B !== null && !bst.has(B)) {
+            lines.push(`${ind(depth)}else:`);
+            from = lines.length;
+            r2 = emit(B, bst, depth + 1);
+            if (!hasCode(from)) lines.push(ind(depth + 1) + 'pass');
+          } else {
+            r2 = B;
+          }
+
+          if (merge !== null) {
+            if (r1 !== merge || r2 !== merge) throw new PyUnstructured();
+            cur = merge;
+            continue;
+          }
+          if (r1 !== r2) throw new PyUnstructured();
+          return r1;
+        }
+      }
+
+      const r = emit(start.id, new Set(), 0);
+      if (r !== null) throw new PyUnstructured();
+      return { lines, warns };
+    }
+
+    // ---------- Versuch 2 (Notlösung): Zustandsautomat ----------
+    function stateMachine() {
+      const warns = [], lines = [];
+      const resolve = id => {
+        let guard = 0;
+        while (id !== null && byId.get(id).type === 'terminal' && out.get(id).length === 1 && guard++ < 1000) id = out.get(id)[0].to;
+        return id;
+      };
+      const order = [], seenN = new Set();
+      (function visit(id) {
+        id = resolve(id);
+        if (id === null || seenN.has(id)) return;
+        const n = byId.get(id);
+        if (n.type === 'terminal') return;
+        seenN.add(id);
+        order.push(id);
+        if (n.type === 'decision') {
+          const { yes, no } = branches(n, []);
+          if (yes) visit(yes.to);
+          if (no) visit(no.to);
+        } else {
+          out.get(id).forEach(e => visit(e.to));
+        }
+      })(start.id);
+
+      const num = id => {
+        id = id === null ? null : resolve(id);
+        if (id === null || byId.get(id).type === 'terminal') return 0;
+        return order.indexOf(id) + 1;
+      };
+      const seen = new Set();
+      lines.push(`zustand = ${num(start.id)}   # 0 = Ende`);
+      lines.push('while zustand != 0:');
+      order.forEach((id, i) => {
+        const n = byId.get(id);
+        lines.push(`    ${i === 0 ? 'if' : 'elif'} zustand == ${i + 1}:   # ${label(n).replace(/\n/g, ' ')}`);
+        if (n.type === 'decision') {
+          const { yes, no } = branches(n, warns);
+          let cond = pyCond(n.text);
+          if (!cond) { warns.push('Eine Verzweigung hat keinen Text – Bedingung „True“ eingesetzt.'); cond = 'True'; }
+          lines.push(`        if ${cond}:`);
+          lines.push(`            zustand = ${yes ? num(yes.to) : 0}`);
+          lines.push('        else:');
+          lines.push(`            zustand = ${no ? num(no.to) : 0}`);
+        } else {
+          pyNodeLines(n, allAssigned, false, warns, seen).forEach(l => lines.push('        ' + l));
+          const outs = out.get(id);
+          if (outs.length > 1) warns.push(`Symbol „${label(n)}“ hat mehrere ausgehende Pfeile – nur der erste wird verwendet.`);
+          lines.push(`        zustand = ${outs.length ? num(outs[0].to) : 0}`);
+        }
+      });
+      if (!order.length) lines.push('    pass');
+      return { lines, warns };
+    }
+
+    let result, mode;
+    try {
+      result = structured();
+      mode = 'struktur';
+    } catch (err) {
+      if (!(err instanceof PyUnstructured)) throw err;
+      result = stateMachine();
+      mode = 'zustand';
+    }
+    const body = result.lines.length ? result.lines : ['pass'];
+    const code = ['# Automatisch aus dem Flussdiagramm erzeugt', ...body].join('\n') + '\n';
+    return { code, warnings: [...baseWarnings, ...[...new Set(result.warns)]], mode };
+  }
+  // ===== PYTHON-EXPORT END =====
+
+  function showPython() {
+    const res = generatePython(nodes, edges);
+    document.getElementById('py-code').value = res.code;
+    const box = document.getElementById('py-warnings');
+    box.innerHTML = '';
+    const info = document.createElement('div');
+    if (res.mode === 'struktur') {
+      info.textContent = '✓ Ablauf erkannt: Schleifen (while) und Verzweigungen (if/else) wurden in der Reihenfolge des Diagramms erzeugt.';
+    } else if (res.mode === 'zustand') {
+      info.textContent = 'ℹ Der Ablauf lässt sich nicht sauber in while/if zerlegen (z. B. Sprung in die Mitte einer Schleife). Es wurde ein Zustandsautomat erzeugt – er verhält sich wie das Diagramm, ist aber weniger gut lesbar.';
+    } else {
+      info.className = 'warn';
+      info.textContent = 'Konvertierung nicht möglich.';
+    }
+    box.appendChild(info);
+    if (res.warnings.length) {
+      const ul = document.createElement('ul');
+      res.warnings.forEach(w => {
+        const li = document.createElement('li');
+        li.className = 'warn';
+        li.textContent = w;
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+    document.getElementById('py-copy-btn').textContent = '📋 Kopieren';
+    document.getElementById('py-modal').style.display = 'flex';
+  }
+
+  function closePython() {
+    document.getElementById('py-modal').style.display = 'none';
+  }
+
+  function copyPython() {
+    const ta = document.getElementById('py-code');
+    const done = () => { document.getElementById('py-copy-btn').textContent = '✓ Kopiert'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ta.value).then(done).catch(() => { ta.select(); document.execCommand('copy'); done(); });
+    } else {
+      ta.select();
+      document.execCommand('copy');
+      done();
+    }
+  }
+
+  function downloadPython() {
+    const blob = new Blob([document.getElementById('py-code').value], { type: 'text/x-python;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'flussdiagramm.py';
+    a.click();
+  }
+
+  updateThemeButton();
+  initSwatches();
+  loadTemplate();
+</script>
+</body>
+</html>
