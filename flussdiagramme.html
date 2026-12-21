@@ -1,15 +1,87 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Flussdiagramm-Editor (PAP)</title>
+<script>
+  // Theme vor dem Rendern setzen (Standard: dunkel), damit nichts aufblitzt
+  (function () {
+    var theme = 'dark';
+    try {
+      var saved = localStorage.getItem('pap-theme');
+      if (saved === 'light' || saved === 'dark') theme = saved;
+    } catch (_) {}
+    document.documentElement.setAttribute('data-theme', theme);
+  })();
+</script>
 <style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --surface-alt: #f8fafc;
+    --border: #cbd5e1;
+    --border-soft: #e2e8f0;
+    --border-strong: #94a3b8;
+    --text: #1e293b;
+    --text-strong: #0f172a;
+    --text-btn: #334155;
+    --text-muted: #475569;
+    --text-faint: #64748b;
+    --hover: #f8fafc;
+    --canvas-bg: #f8fafc;
+    --grid: #e2e8f0;
+    --accent: #2563eb;
+    --accent-dark: #1d4ed8;
+    --edge: #334155;
+    --label-bg: #ffffff;
+    --label-border: #cbd5e1;
+    --label-text: #0f172a;
+    --primary-bg: #0f172a;
+    --primary-hover: #1e293b;
+    --danger: #dc2626;
+    --danger-bg: #fef2f2;
+    --danger-border: #fca5a5;
+    --shadow: rgba(0,0,0,0.05);
+    --node-shadow: rgba(15, 23, 42, 0.12);
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-alt: #0f172a;
+    --border: #2b3648;
+    --border-soft: #1f2937;
+    --border-strong: #475569;
+    --text: #e2e8f0;
+    --text-strong: #f8fafc;
+    --text-btn: #cbd5e1;
+    --text-muted: #94a3b8;
+    --text-faint: #94a3b8;
+    --hover: #1e293b;
+    --canvas-bg: #0d1424;
+    --grid: #1a2336;
+    --accent: #3b82f6;
+    --accent-dark: #2563eb;
+    --edge: #94a3b8;
+    --label-bg: #1e293b;
+    --label-border: #475569;
+    --label-text: #f1f5f9;
+    --primary-bg: #2563eb;
+    --primary-hover: #1d4ed8;
+    --danger: #f87171;
+    --danger-bg: #3b1219;
+    --danger-border: #7f1d1d;
+    --shadow: rgba(0,0,0,0.4);
+    --node-shadow: rgba(0, 0, 0, 0.55);
+    color-scheme: dark;
+  }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    background: #f1f5f9;
-    color: #1e293b;
+    background: var(--bg);
+    color: var(--text);
     display: flex;
     flex-direction: column;
     height: 100vh;
@@ -17,20 +89,20 @@
     user-select: none;
   }
   header {
-    background: #ffffff;
-    border-bottom: 1px solid #cbd5e1;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
     padding: 10px 16px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     z-index: 20;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    box-shadow: 0 1px 3px var(--shadow);
   }
   .brand {
     font-weight: 700;
     font-size: 16px;
-    color: #0f172a;
+    color: var(--text-strong);
     margin-right: 8px;
     display: flex;
     align-items: center;
@@ -41,40 +113,40 @@
     align-items: center;
     gap: 4px;
     padding-right: 8px;
-    border-right: 1px solid #e2e8f0;
+    border-right: 1px solid var(--border-soft);
   }
   .group:last-child { border-right: none; padding-right: 0; }
   button {
-    background: #ffffff;
-    border: 1px solid #cbd5e1;
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 6px;
     padding: 6px 10px;
     font-size: 13px;
     font-weight: 500;
-    color: #334155;
+    color: var(--text-btn);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 5px;
     transition: all 0.12s ease;
   }
-  button:hover { background: #f8fafc; border-color: #94a3b8; }
+  button:hover { background: var(--hover); border-color: var(--border-strong); }
   button.active {
-    background: #2563eb;
+    background: var(--accent);
     color: #ffffff;
-    border-color: #1d4ed8;
+    border-color: var(--accent-dark);
   }
   button.danger:hover {
-    background: #fef2f2;
-    color: #dc2626;
-    border-color: #fca5a5;
+    background: var(--danger-bg);
+    color: var(--danger);
+    border-color: var(--danger-border);
   }
   button.primary {
-    background: #0f172a;
+    background: var(--primary-bg);
     color: #ffffff;
-    border-color: #0f172a;
+    border-color: var(--primary-bg);
   }
-  button.primary:hover { background: #1e293b; }
+  button.primary:hover { background: var(--primary-hover); }
 
   .workspace {
     display: flex;
@@ -86,7 +158,7 @@
     flex: 1;
     overflow: auto;
     position: relative;
-    background-color: #f8fafc;
+    background-color: var(--canvas-bg);
   }
   .canvas-wrapper {
     width: 3200px;
@@ -94,8 +166,8 @@
     transform-origin: 0 0;
     position: relative;
     background-image:
-      linear-gradient(to right, #e2e8f0 1px, transparent 1px),
-      linear-gradient(to bottom, #e2e8f0 1px, transparent 1px);
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
     background-size: 20px 20px;
   }
   svg#diagram {
@@ -103,22 +175,26 @@
     height: 100%;
     display: block;
   }
+  #arrowhead polygon { fill: var(--edge); }
+  #arrowhead-selected polygon { fill: var(--accent); }
+  #temp-arrow { stroke: var(--accent); }
+
   .node-group { cursor: move; }
   .node-shape {
     stroke-width: 2;
     transition: filter 0.1s;
   }
   .node-group:hover .node-shape {
-    filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.12));
+    filter: drop-shadow(0 3px 6px var(--node-shadow));
   }
   .node-group.selected .node-shape {
-    stroke: #2563eb !important;
+    stroke: var(--accent) !important;
     stroke-width: 3;
     filter: drop-shadow(0 0 0 3px rgba(37, 99, 235, 0.25));
   }
   .port {
-    fill: #2563eb;
-    stroke: #ffffff;
+    fill: var(--accent);
+    stroke: var(--surface);
     stroke-width: 2;
     cursor: crosshair;
     opacity: 0;
@@ -129,7 +205,7 @@
   .node-group.selected .port {
     opacity: 1;
   }
-  .port:hover { r: 7; fill: #1d4ed8; }
+  .port:hover { r: 7; fill: var(--accent-dark); }
 
   .edge-group { cursor: pointer; }
   .edge-hit {
@@ -139,30 +215,30 @@
   }
   .edge-line {
     fill: none;
-    stroke: #334155;
+    stroke: var(--edge);
     stroke-width: 2.2;
     stroke-linejoin: round;
   }
-  .edge-group:hover .edge-line { stroke: #2563eb; stroke-width: 2.8; }
-  .edge-group.selected .edge-line { stroke: #2563eb; stroke-width: 3.2; }
+  .edge-group:hover .edge-line { stroke: var(--accent); stroke-width: 2.8; }
+  .edge-group.selected .edge-line { stroke: var(--accent); stroke-width: 3.2; }
   .edge-label-bg {
-    fill: #ffffff;
-    stroke: #cbd5e1;
+    fill: var(--label-bg);
+    stroke: var(--label-border);
     stroke-width: 1;
     rx: 4;
   }
   .edge-label-text {
     font-size: 12px;
     font-weight: 600;
-    fill: #0f172a;
+    fill: var(--label-text);
     text-anchor: middle;
     dominant-baseline: central;
   }
 
   aside.inspector {
     width: 280px;
-    background: #ffffff;
-    border-left: 1px solid #cbd5e1;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
     padding: 16px;
     display: flex;
     flex-direction: column;
@@ -173,8 +249,8 @@
   aside h2 {
     font-size: 14px;
     font-weight: 700;
-    color: #0f172a;
-    border-bottom: 1px solid #e2e8f0;
+    color: var(--text-strong);
+    border-bottom: 1px solid var(--border-soft);
     padding-bottom: 8px;
   }
   .field {
@@ -185,21 +261,22 @@
   .field label {
     font-size: 12px;
     font-weight: 600;
-    color: #475569;
+    color: var(--text-muted);
   }
   textarea, input[type="text"], select {
     width: 100%;
-    border: 1px solid #cbd5e1;
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 6px;
     padding: 7px 9px;
     font-size: 13px;
     font-family: inherit;
-    color: #0f172a;
+    color: var(--text-strong);
   }
   textarea:focus, input[type="text"]:focus, select:focus {
     outline: none;
-    border-color: #2563eb;
-    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
   }
   .color-row {
     display: flex;
@@ -210,31 +287,31 @@
     width: 26px;
     height: 26px;
     border-radius: 6px;
-    border: 2px solid #cbd5e1;
+    border: 2px solid var(--border);
     cursor: pointer;
   }
   .color-swatch.active {
-    border-color: #0f172a;
+    border-color: var(--text-strong);
     transform: scale(1.1);
   }
   .help-box {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
+    background: var(--surface-alt);
+    border: 1px solid var(--border-soft);
     border-radius: 8px;
     padding: 10px;
     font-size: 12px;
     line-height: 1.5;
-    color: #475569;
+    color: var(--text-muted);
   }
   .help-box ul { padding-left: 16px; margin-top: 4px; }
   .help-box li { margin-bottom: 4px; }
 
   .statusbar {
-    background: #ffffff;
-    border-top: 1px solid #cbd5e1;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
     padding: 5px 16px;
     font-size: 12px;
-    color: #64748b;
+    color: var(--text-faint);
     display: flex;
     justify-content: space-between;
   }
@@ -269,6 +346,10 @@
   <div class="group">
     <button onclick="loadTemplate()">📋 Insertion-Sort-Vorlage</button>
     <button onclick="clearCanvas()">Neu</button>
+  </div>
+
+  <div class="group">
+    <button id="btn-theme" onclick="toggleTheme()" title="Zwischen Dark Mode und hellem Modus wechseln">☀ Hell</button>
   </div>
 
   <div class="group">
@@ -310,6 +391,7 @@
         <li><strong>Pfeil ziehen:</strong> Oben <em>Pfeil ziehen</em> aktivieren oder direkt auf einen blauen Verbindungspunkt am Rand eines Symbols klicken und zum Ziel ziehen.</li>
         <li><strong>Tastenkombinationen:</strong> <strong>Strg+C</strong> kopieren, <strong>Strg+V</strong> einfügen, <strong>Strg+Z</strong> rückgängig und <strong>Strg+Y</strong> wiederholen.</li>
         <li><strong>Große Zeichenfläche:</strong> 3200 × 2400 px Arbeitsfläche mit Scrollbalken und Zoom.</li>
+        <li><strong>Darstellung:</strong> Mit dem Knopf <em>Hell / Dunkel</em> oben wechselst du den Modus.</li>
       </ul>
     </div>
 
@@ -397,6 +479,22 @@
   const tempArrow = document.getElementById('temp-arrow');
   const wrapper = document.getElementById('canvas-wrapper');
   const viewport = document.getElementById('viewport');
+
+  function updateThemeButton() {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const btn = document.getElementById('btn-theme');
+    btn.textContent = dark ? '☀ Hell' : '🌙 Dunkel';
+    btn.title = dark ? 'Zum hellen Modus wechseln' : 'Zum Dark Mode wechseln';
+  }
+
+  function toggleTheme() {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const next = dark ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('pap-theme', next); } catch (_) {}
+    updateThemeButton();
+    setStatus(next === 'dark' ? 'Dark Mode aktiviert.' : 'Heller Modus aktiviert.');
+  }
 
   function uid() {
     return 'id_' + Math.random().toString(36).slice(2, 9);
@@ -1131,6 +1229,7 @@
     reader.readAsText(file);
   }
 
+  // Export bleibt immer hell (weißer Hintergrund), unabhängig vom aktuellen Modus
   function getCleanSvgString() {
     const clone = svg.cloneNode(true);
     // Remove ports and temp arrow
@@ -1205,6 +1304,7 @@
     img.src = url;
   }
 
+  updateThemeButton();
   initSwatches();
   loadTemplate();
 </script>
